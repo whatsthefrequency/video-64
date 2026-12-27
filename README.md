@@ -69,8 +69,8 @@ on the C64; no code is shared. The name is a nod to that. It is not made or endo
 **The film:** "Are you keeping up?", Commodore, Australia 1983. It belongs to its owners and is here as a tribute. The licence below does not cover it, nor the animations above.
 
 **Also:** dizzy dithering is by Liam Appelbe. Colours are matched with the Colodore palette by Philip "Pepto" Timmermann and Björn Ottosson's OkLab; the palette code
-comes from [c64-photo-slideshow](https://github.com/aastroem/c64-photo-slideshow) (MIT). [Koalavideo](https://www.youtube.com/watch?v=SWvLpSzX1Ew) showed
-film on a C64 with a 16 MB memory expansion. Made with [cc65](https://cc65.github.io), [VICE](https://vice-emu.sourceforge.io), PyTorch, OpenCV and FFmpeg.
+comes from [c64-photo-slideshow](https://github.com/aastroem/c64-photo-slideshow) (MIT).
+Made with [cc65](https://cc65.github.io), [VICE](https://vice-emu.sourceforge.io), PyTorch, OpenCV and FFmpeg.
 
 Commodore 64 is a trademark of its owner. This is a fan project, not affiliated with or endorsed by them.
 
