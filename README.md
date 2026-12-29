@@ -12,6 +12,9 @@ No memory expansion. One command turns your own film into a cartridge.
 **Watch it:** `./play.sh` plays `dist/commodore-64-ad.crt` in VICE: Commodore's own half-minute "Are you keeping up?" from 1983, now on the machine it sold.
 On real hardware it needs an EasyFlash-compatible cartridge. So far it has only been tried in VICE.
 
+**NTSC:** put `NTSC=1` in front: `NTSC=1 ./play.sh` plays `dist/commodore-64-ad-ntsc.crt`, and `NTSC=1 ./convert.sh holiday.mp4` makes a cartridge for NTSC machines, in `build/ntsc`.
+It shows 30 pictures a second instead of 25. Each of them has less time to change, but as much changes in a second.
+
 ## Your own film
 
 First, on a Mac with Homebrew and Python 3.11 or newer:

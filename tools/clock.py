@@ -1,16 +1,16 @@
 """Where on the screen things happen: clock.py name label[+offset] ... [times=12]   -> line and cycle of each time the C64 gets there"""
 import collections, os, re, socket, subprocess
-from layout import ROOT, options
+from layout import BUILD, ROOT, options
 from monitor import Monitor
 
 
-def labels(): return {n: int(a, 16) for a, n in re.findall(r"^al (\w+) \.(\w+)$", (ROOT / "build/main.lbl").read_text(), re.M)}
+def labels(): return {n: int(a, 16) for a, n in re.findall(r"^al (\w+) \.(\w+)$", (BUILD / "main.lbl").read_text(), re.M)}
 
 
 def start(name):
     """build/<name>.crt in an emulator of its own, waiting for commands"""
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
-    p = subprocess.Popen([ROOT / "tools/vice.sh", ROOT / f"build/clock{port}.png", "400", "-remotemonitor", "-remotemonitoraddress", f"ip4://127.0.0.1:{port}"], env=dict(os.environ, CRT=str(ROOT / f"build/{name}.crt")))
+    p = subprocess.Popen([ROOT / "tools/vice.sh", BUILD / f"clock{port}.png", "400", "-remotemonitor", "-remotemonitoraddress", f"ip4://127.0.0.1:{port}"], env=dict(os.environ, CRT=str(BUILD / f"{name}.crt")))
     try: return p, Monitor(port)
     except BaseException: p.kill(); p.wait(); raise
 

@@ -1,11 +1,11 @@
-"""A film file -> 25 pictures a second of 280 x 200, where the shots begin, where the faces are, and the sound in 4 bits"""
+"""A film file -> 25 pictures a second (30 for NTSC) of 280 x 200, where the shots begin, where the faces are, and the sound in 4 bits"""
 import subprocess
 from concurrent.futures import ProcessPoolExecutor
 from fractions import Fraction
 import numpy as np
 from scipy.ndimage import uniform_filter1d
-from layout import COLS, LEFT, SAMPLES, SECONDS
-W, H, RATE = COLS * 8, 200, SAMPLES * 50; WIDE = "gt(dar,1.4)"
+from layout import COLS, FPS, HEARD, LEFT, LINES, NTSC, SAMPLES, SECONDS
+W, H, RATE = COLS * 8, 200, round(FPS * 2 * LINES) if NTSC else SAMPLES * 50; WIDE = "gt(dar,1.4)"
 
 
 def run(*cmd):
@@ -37,10 +37,10 @@ def pictures(path, start, seconds, crop, fit):
     middle = f"crop={crop}," if crop else "" if fit else "crop=w='min(iw,round(ih*4/3/sar))':h='min(ih,round(iw*sar*3/4))',"
     size = f"scale=w='if({WIDE},{W},if(lt(dar,1.27),max(8,round(dar*{W * .75}/8)*8),{W}))':h='if({WIDE},max(8,round({H * 4 / 3}/dar/8)*8),{H})':flags=area"
     raw = run("ffmpeg", "-v", "error", "-ss", start, "-t", seconds, "-i", path, "-map", "0:v:0", "-vf", f"fps={fps}:start_time=0,{middle}{size},pad={W}:{H}:'trunc((ow-iw)/16)*8':'trunc((oh-ih)/16)*8'", "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
-    v = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3); g = v[:, ::3, ::3].astype(np.float32).mean(-1); n = round(len(v) / rate * 25); best = None
+    v = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3); g = v[:, ::3, ::3].astype(np.float32).mean(-1); n = round(len(v) / rate * FPS); best = None
     if n < 25: raise SystemExit("that is less than a second of film")
-    for ph in np.arange(0, 1, .05):                # when in each 1/25 second to look: where the fewest pictures come twice
-        i = np.minimum(((np.arange(n) + ph) / 25 * rate).astype(int), len(v) - 1); d = np.abs(np.diff(g[i], axis=0)).mean((1, 2)); mid = np.array([np.median(d[max(0, k - 5):k + 6]) for k in range(len(d))])
+    for ph in np.arange(0, 1, .05):                # when in each picture's time to look: where the fewest pictures come twice
+        i = np.minimum(((np.arange(n) + ph) / FPS * rate).astype(int), len(v) - 1); d = np.abs(np.diff(g[i], axis=0)).mean((1, 2)); mid = np.array([np.median(d[max(0, k - 5):k + 6]) for k in range(len(d))])
         score = ((d < .35 * mid) | (d > 1.8 * mid) & (mid > 1)).sum()
         if best is None or score < best[0]: best = score, i
     out = np.zeros((n, H, 320, 3), np.uint8); out[:, :, LEFT:LEFT + W] = v[best[1]]; return out
@@ -77,7 +77,9 @@ def sound(path, start, n):
     """Samples of 0-15 for n pictures, the loud parts pressed down so that the quiet ones are heard"""
     silent = np.full(n * 2 * SAMPLES, 8, np.uint8)
     if not probe(path, "stream=index", "a:0"): return silent
-    raw = run("ffmpeg", "-v", "error", "-ss", start, "-t", n / 25, "-i", path, "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0,highpass=f=120,acompressor=threshold=-20dB:ratio=3:makeup=6dB,lowpass=f=3700,alimiter=limit=0.95", "-ac", "1", "-ar", RATE, "-f", "f32le", "-")
-    x = np.frombuffer(raw, np.float32)[:len(silent)]
+    raw = run("ffmpeg", "-v", "error", "-ss", start, "-t", n / FPS, "-i", path, "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0,highpass=f=120,acompressor=threshold=-20dB:ratio=3:makeup=6dB,lowpass=f=3700,alimiter=limit=0.95", "-ac", "1", "-ar", RATE, "-f", "f32le", "-")
+    x = np.frombuffer(raw, np.float32)
+    if NTSC: x = np.pad(x, (0, max(0, n * 2 * LINES - len(x)))); x = x[(np.arange(n * 2)[:, None] * LINES + np.arange(SAMPLES) * 2).ravel().clip(max=len(x) - 1)]      # a value for each line: take those where a sample is played
+    x = x[:len(silent)]
     if len(x) and np.abs(x).max() > 1e-4: silent[:len(x)] = np.clip(np.round((x / np.abs(x).max() * .5 + .5) * 15), 0, 15)
     return silent

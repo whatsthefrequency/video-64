@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 from clock import labels, start
 from film import pictures
-from layout import COLS, LOG, LOG_END, ROOT, ROWS, SLOTS, options
+from layout import ABOVE, BUILD, COLS, HEARD, LOG, LOG_END, ROWS, SLOTS, options
 
 
 def wide(x):
@@ -34,7 +34,7 @@ def check(name, z, a, b, shots, out):
             if (got != z["shapes"][s]).any(): bad.append((f, "shapes"))
             if f in look:
                 m.cmd(f'screenshot "{out}/{f:03d}.png" 2'); im = np.asarray(Image.open(out / f"{f:03d}.png").convert("RGB")).astype(int); want = next(pictures(z["shapes"][s:s + 1], z["backs"][s:s + 1], [0], z["code"][q:q + 1], z["col"][q:q + 1])).astype(int); seen += 1
-                im = im[35:235, 32:352]; key = im[..., 0] * 65536 + im[..., 1] * 256 + im[..., 2]; d = np.zeros(key.shape, bool)      # VICE saves its own shades of the 16 colours
+                im = im[ABOVE:ABOVE + 200, 32:352]; key = im[..., 0] * 65536 + im[..., 1] * 256 + im[..., 2]; d = np.zeros(key.shape, bool)      # VICE saves its own shades of the 16 colours
                 for u in np.unique(key): d[key == u] |= want[key == u] != colour.setdefault(int(u), int(np.bincount(want[key == u]).argmax()))
                 if d.any(): bad.append((f, "screen", int(d.sum()), "rows", sorted(set(np.nonzero(d)[0] // 8))[:9], "columns", int(np.nonzero(d)[1].min()), int(np.nonzero(d)[1].max())))
         idle = mem("ram", LOG, min(LOG + b, LOG_END) - 1); late = g("late")
@@ -45,12 +45,12 @@ def check(name, z, a, b, shots, out):
 
 def folder(name):
     """An empty one for screens, in build/"""
-    d = ROOT / "build" / name; d.mkdir(exist_ok=True); [q.unlink() for q in d.glob("*.png")]; return d
+    d = BUILD / name; d.mkdir(exist_ok=True); [q.unlink() for q in d.glob("*.png")]; return d
 
 
 if __name__ == "__main__":
-    (name, *_), o = options(dict(shots=20, parts=6, rounds=2), __doc__); out = folder(f"live_{name}"); z = dict(np.load(ROOT / f"build/{name}.npz")); n = len(z["code"]) * o["rounds"] - 1; edge = np.unique(np.linspace(0, n, o["parts"] + 1).astype(int))
+    (name, *_), o = options(dict(shots=20, parts=6, rounds=2), __doc__); out = folder(f"live_{name}"); z = dict(np.load(BUILD / f"{name}.npz")); n = len(z["code"]) * o["rounds"] - 1; edge = np.unique(np.linspace(0, n, o["parts"] + 1).astype(int))
     with ThreadPoolExecutor(o["parts"]) as ex: r = list(ex.map(lambda q: check(name, z, *q, max(1, o["shots"] // o["parts"]), out), zip(edge[:-1], edge[1:])))
     bad = [b for q in r for b in q[0]]; idle, late = r[-1][1:3]; print(f"{n} pictures ({o['rounds']} rounds), {sum(q[3] for q in r)} screens compared; wrong: {len(bad)}"); [print("  ", *b) for b in bad[:12]]
-    if idle is not None: print(f"late: {late}; time left in 1/156 frame: least {idle.min()} (picture {idle.argmin()}), 5% {np.percentile(idle, 5):.0f}, middle {np.median(idle):.0f}")
+    if idle is not None: print(f"late: {late}; time left in 1/{HEARD} frame: least {idle.min()} (picture {idle.argmin()}), 5% {np.percentile(idle, 5):.0f}, middle {np.median(idle):.0f}")
     sys.exit(bool(bad or late))

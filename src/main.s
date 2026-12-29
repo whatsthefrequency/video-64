@@ -3,7 +3,7 @@
 ; Memory  $0800 this program      $1580 drawing routines (made at the start)       $4000 set A: 6 x 64 shapes, screen at $4400
 ;         $5000 more routines     $8000 set B, in the RAM under the cartridge      $c000 4 pages of sound, one for each frame
 ;         $c800 jump tables of the routines
-; Sound   timer A of CIA 2: an NMI every 126 cycles = 2 lines, 156 times a frame, always at the same places on the screen. Samples with
+; Sound   timer A of CIA 2: an NMI every 126 cycles = 2 lines, 156 times a frame (NTSC: 130 and 131, 30 pictures a second), always at the same places on the screen. Samples with
 ;         bit 7 are special: there the beam is at the end of a band and shapes and backgrounds change, or at the end of the picture
 ; Picture a record in the cartridge: bank and address of the next one, flags, 156 bytes of sound, the characters that change
 .setcpu "6502X"
@@ -19,7 +19,7 @@ ROUTINES = $1580
 SETS = $8000 + TABLE            ; bank 0: where the sets are, 64 banks, 64 low, 64 high, then the same for the first picture
 DD00_A = %10                    ; VIC at $4000, and at $8000: %01
 BANK = $de00
-LAST = SAMPLES - 1              ; the last sample of a frame
+LAST = HEARD - 1                ; the last sample of a frame
 LAST_LINE = 252                 ; and where the beam is then
 
 .zeropage
@@ -68,7 +68,7 @@ nmi_save = * + 1                ; A waits here
         jmp $dd0c               ; there is an RTI, and the 6510 also reads the byte after it: that clears the interrupt
 nmi_special:
 nmi_jump = * + 1
-        jmp tick
+        jmp AFTER
 nmi_end:
 special = nmi + nmi_jump - nmi_rom
 
@@ -131,10 +131,16 @@ slide:  .byte $c9,$c9,$c9,$c9,$c9,$c9,$c5,$ea
         nop
         .endrepeat
 .endmacro
-SYNC = 58
+SYNC = 58 + PERIOD - 126
 WAIT = 10
 .macro PAD
         bit $ea
+.if NTSC
+        nop                     ; two lines are 4 cycles longer, and the picture begins later on them: 6 to 9 is right
+        nop
+        nop
+        nop
+.endif
 .endmacro
         .align 256
         bands a1, $10 | SLOT_1 << 1, a2
@@ -143,14 +149,37 @@ WAIT = 10
         bands a3, $10 | SLOT_3 << 1, a4
         bands a4, $10 | SLOT_4 << 1, a5
         .align 256
-        bands a5, $10 | SLOT_5 << 1, tick
+        bands a5, $10 | SLOT_5 << 1, AFTER
         bands b1, $10 | SLOT_1 << 1, b2
         .align 256
         bands b2, $10 | SLOT_2 << 1, b3
         bands b3, $10 | SLOT_3 << 1, b4
         .align 256
         bands b4, $10 | SLOT_4 << 1, b5
-        bands b5, $10 | SLOT_5 << 1, tick
+        bands b5, $10 | SLOT_5 << 1, AFTER
+
+.if NTSC
+; Two lines before the end of the picture. The time after the next sample is a line longer, as the lines are an odd number: then the
+; sound is at the same places in every frame
+stretch:
+        and #$0f
+        sta $d418
+        lda $d012
+        cmp #LAST_LINE - 2
+        bcc early               ; (as below)
+        lda #<(PERIOD * 3 / 2 - 1)
+        sta $dd04
+        inc z:ptr
+        lda #<tick
+        sta z:special
+        lda #>tick
+        sta z:special + 1
+        lda z:save
+        jmp $dd0c
+AFTER = stretch
+.else
+AFTER = tick
+.endif
 
 ; the end of the picture. The RESTORE key makes an NMI too, or hides one: here the sound finds its place on the screen again
 early:  lda z:save
@@ -165,6 +194,10 @@ tick:   and #$0f
         sta ptr
         lda z:save
         sta save2
+.if NTSC
+        lda #<(PERIOD - 1)      ; the longer time has begun, the next ones are as before
+        sta $dd04
+.endif
         bit $dd0d
         lda ptr + 1
         eor #1                  ; page 0 1 2 3
@@ -408,7 +441,7 @@ work:   lda chunk
         bmi done
         bne :+
         lda ptr
-        cmp #138
+        cmp #HEARD - 18
         bcs done
 :       jsr prepare
         jmp work
@@ -495,7 +528,7 @@ sound_more:  .repeat 6, i
         .endrepeat
         cpy #SAMPLES
         bne sound_more
-        ldx #5
+        ldx #5 + NTSC
 sound_flag:  ldy special_at,x
 sound_f1:    lda RING,y
         ora #$80
@@ -506,7 +539,10 @@ sound_f4:    sta RING,y
         dex
         bpl sound_flag
         rts
-special_at: .byte 53 + 4 * EDGE_1, 53 + 4 * EDGE_2, 53 + 4 * EDGE_3, 53 + 4 * EDGE_4, 53 + 4 * EDGE_5, LAST
+special_at: .byte FIRST + 4 * EDGE_1, FIRST + 4 * EDGE_2, FIRST + 4 * EDGE_3, FIRST + 4 * EDGE_4, FIRST + 4 * EDGE_5, LAST
+.if NTSC
+        .byte LAST - 1
+.endif
 
 begin_set:                      ; ---- the next set, to be prepared in the dark
         lda #0
@@ -649,6 +685,9 @@ blank:                          ; ---- black screens, and shape 0 solid in all 1
         lda #$88
         .repeat 4, i
         sta RING + 256 * i + LAST
+.if NTSC
+        sta RING + 256 * i + LAST - 1
+.endif
         .endrepeat
         ldx #7
         lda #$ff
@@ -833,10 +872,13 @@ go:     ; ---- start the sound's clock at an exact place on the screen
         lda #100
 :       cmp $d012
         bne :-
-        ldy #101                ; somewhere in the first 7 cycles of line 100. Look again every 62 cycles: a bit earlier on each line
+        ldy #101                ; somewhere in the first 7 cycles of line 100. Look again a cycle sooner than a line takes: a bit earlier on each line
         ldx #12
         nop
 @look:  jsr wait45
+.if NTSC
+        nop                     ; its lines are 2 cycles longer
+.endif
         nop
         nop
         cpy $d012
@@ -845,6 +887,9 @@ go:     ; ---- start the sound's clock at an exact place on the screen
         dex
         bne @look
 @found: jsr wait45
+.if NTSC
+        nop
+.endif
         pha
         pla
         nop

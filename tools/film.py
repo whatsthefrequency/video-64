@@ -11,12 +11,12 @@ import itertools, pathlib, subprocess, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, torch
 import prepare
-from layout import BANDS, COLS, EDGES, LEFT, MOST_SETS, PICTURE_BYTES, ROOT, ROWS, SAMPLES, SET_BYTES, options
+from layout import BANDS, BUILD, COLS, EDGES, FPS, HEARD, LEFT, LINES, MOST_SETS, NTSC, PICTURE_BYTES, ROWS, SAMPLES, SET_BYTES, options
 from picture import *
 
-FREE = 17000                                      # cycles for a picture (2 screens) after the VIC, the sound and the changes on the way down: measured with cost.py
+FREE = 13900 if NTSC else 17000                                      # cycles for a picture (2 screens) after the VIC, the sound and the changes on the way down: measured with cost.py
 PREPARE, FLIP = 64000, 10500                      # to prepare a set, to show it
-MOST = 16800                                      # for the characters of one picture
+MOST = 13700 if NTSC else 16800                                      # for the characters of one picture
 SHORTEST = 8                                      # pictures in a set: fewer leave too little time to prepare the next one
 # start, seconds, crop, fit: which part of the film (0 seconds = to the end). cuts: first pictures of the shots, if they are found wrongly. hold: pictures to rest at the end
 # fresh: pictures with the same shapes. faces: how much more they count. face, flat, detail, skin: their light, see picture.light. grain: dislike of dots
@@ -123,8 +123,10 @@ def pictures(shapes, backs, starts, code, col):
 
 
 def preview(name, frames, q):
-    p = ROOT / f"build/{name}_preview"; (q.astype(np.float32) / 15 * 1.6 - .8).astype("<f4").tofile(f"{p}.f32")
-    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x200", "-r", "25", "-i", "-", "-f", "f32le", "-ar", str(prepare.RATE), "-ac", "1", "-i", f"{p}.f32",
+    p = BUILD / f"{name}_preview"
+    if NTSC: q = q.reshape(-1, SAMPLES)[:, np.minimum(np.arange(LINES) // 2, HEARD - 1)].ravel()          # each line's
+    (q.astype(np.float32) / 15 * 1.6 - .8).astype("<f4").tofile(f"{p}.f32")
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x200", "-r", str(FPS), "-i", "-", "-f", "f32le", "-ar", str(prepare.RATE), "-ac", "1", "-i", f"{p}.f32",
         "-vf", "scale=1200:800:flags=neighbor", "-c:v", "libx264", "-crf", "14", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-b:a", "160k", "-shortest", f"{p}.mp4"], stdin=subprocess.PIPE)
     for f in frames: ff.stdin.write(f.tobytes())
     ff.stdin.close(); ff.wait(); pathlib.Path(f"{p}.f32").unlink()
@@ -147,17 +149,17 @@ def encode(v, face, snd, cut, name):
             if best is not None and hi - lo < .004 + .03 * hi: break
             if hi > 30: raise SystemExit("the film does not fit: take a shorter part with seconds=")
     code, col = (np.concatenate([g[k] for g in best]) for k in (0, 1)); code, col = (np.concatenate([q, np.repeat(q[-1:], o["hold"], 0)]) for q in (code, col)); snd = np.r_[snd, np.full(o["hold"] * 2 * SAMPLES, 8, np.uint8)]
-    shapes, backs, starts = np.stack([s.shapes for s in sets]), np.stack([s.backs for s in sets]), np.array(cut[:-1]); np.savez_compressed(ROOT / f"build/{name}.npz", code=code, col=col, shapes=shapes, backs=backs, starts=starts, sound=snd); some = []
+    shapes, backs, starts = np.stack([s.shapes for s in sets]), np.stack([s.backs for s in sets]), np.array(cut[:-1]); np.savez_compressed(BUILD / f"{name}.npz", code=code, col=col, shapes=shapes, backs=backs, starts=starts, sound=snd); some = []
     def shown():
         for f, p in enumerate(pictures(shapes, backs, starts, code, col)):
             im = PALETTE_RGB[p]; some.append((im, v[f])) if f < n and f % 11 == 5 else None; yield im
-    preview(name, shown(), snd); print(f"{name}: {n / 25:.1f} s of film; difference close/normal/far {np.round(difference(some), 2)}, busiest picture {max(g[3].max(initial=0) for g in best):.0f} cycles of {MOST}, {time.time() - t0:.0f} s")
+    preview(name, shown(), snd); print(f"{name}: {n / FPS:.1f} s of film; difference close/normal/far {np.round(difference(some), 2)}, busiest picture {max(g[3].max(initial=0) for g in best):.0f} cycles of {MOST}, {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__":
     (path, *name), o = options(o, __doc__); path = pathlib.Path(path); name = name[0] if name else path.stem
     if not path.is_file(): raise SystemExit(f"no such film: {path}")
-    (ROOT / "build").mkdir(exist_ok=True); seconds = prepare.part(path, o["start"], o["seconds"]); v = prepare.pictures(path, o["start"], seconds, o["crop"], o["fit"])
+    BUILD.mkdir(parents=True, exist_ok=True); seconds = prepare.part(path, o["start"], o["seconds"]); v = prepare.pictures(path, o["start"], seconds, o["crop"], o["fit"])
     try: cut = [0] + sorted(int(c) for c in o["cuts"].split(",") if int(c)) + [len(v)] if o["cuts"] else prepare.shots(v)
     except ValueError: raise SystemExit("cuts= is a list of picture numbers: 98,160,235")
     if min(np.diff(cut)) < SHORTEST: raise SystemExit(f"cuts= must be at least {SHORTEST} pictures apart, and inside the {len(v)} pictures of the film")

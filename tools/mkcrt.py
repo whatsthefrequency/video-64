@@ -7,7 +7,7 @@ Nothing goes over the edge of a bank. "decode" reads it all back and "main" chec
 """
 import struct, sys
 import numpy as np
-from layout import COLS, FILM, HEAD, MOST_SETS, ONCE, PICTURE_BYTES, ROOT, ROWS, SAMPLES, SET_BYTES, TABLE
+from layout import BUILD, COLS, FILM, HEAD, MOST_SETS, ONCE, PICTURE_BYTES, ROWS, SAMPLES, SET_BYTES, TABLE
 ROOM = {0: (FILM, TABLE), **{b: (0, 0x4000) for b in range(1, 64)}}
 
 
@@ -49,7 +49,7 @@ def draw(data, code, col):
 
 
 def link(name):
-    z = np.load(ROOT / f"build/{name}.npz"); code, col, shapes, backs, starts = (z[k] for k in ("code", "col", "shapes", "backs", "starts")); n = len(code); snd = z["sound"]; assert len(snd) == n * 2 * SAMPLES
+    z = np.load(BUILD / f"{name}.npz"); code, col, shapes, backs, starts = (z[k] for k in ("code", "col", "shapes", "backs", "starts")); n = len(code); snd = z["sound"]; assert len(snd) == n * 2 * SAMPLES
     rom = np.full((64, 0x4000), 255, np.uint8); items = []; assert (shapes[:, :, 0] == 255).all()
     for s, f in enumerate(starts): items.append(("set", s, backs[s].tobytes() + shapes[s][:, 1:].tobytes() + code[f].tobytes() + col[f].tobytes()))
     for f in range(n):
@@ -65,14 +65,14 @@ def link(name):
     t = rom[0, TABLE:]; assert len(starts) <= MOST_SETS
     for s in range(len(starts)): q, a = place["set", s]; t[s], t[64 + s], t[128 + s] = q, a & 255, 0x80 + (a >> 8)
     q, a = place["picture", 0]; t[192:195] = q, a & 255, 0x80 + (a >> 8)
-    main, once, boot = (np.fromfile(ROOT / f"build/{k}.bin", np.uint8) for k in ("main", "once", "boot")); assert len(main) <= ONCE and len(once) <= FILM - ONCE and len(boot) == 0x2000
+    main, once, boot = (np.fromfile(BUILD / f"{k}.bin", np.uint8) for k in ("main", "once", "boot")); assert len(main) <= ONCE and len(once) <= FILM - ONCE and len(boot) == 0x2000
     rom[0, :len(main)] = main; rom[0, ONCE:ONCE + len(once)] = once; rom[0, 0x2000:] = boot
     out = b"C64 CARTRIDGE   " + struct.pack(">IHHBB6x", 0x40, 0x100, 32, 1, 0) + b"BX3D FILM".ljust(32, b"\0")
     for b in range(64):
         for half in (0, 1):
             c = rom[b, half * 0x2000:half * 0x2000 + 0x2000]
             if (c != 255).any(): out += b"CHIP" + struct.pack(">IHHHH", 0x2010, 2, b, 0x8000 + half * 0x2000, 0x2000) + c.tobytes()
-    (ROOT / f"build/{name}.crt").write_bytes(out); return rom, z, sum(r[1] - r[0] for r in free.values())
+    (BUILD / f"{name}.crt").write_bytes(out); return rom, z, sum(r[1] - r[0] for r in free.values())
 
 
 def decode(rom, n):

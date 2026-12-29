@@ -2,9 +2,9 @@
 import numpy as np
 from clock import labels, start
 from film import groups
-from layout import ROOT, options
+from layout import BUILD, options
 
-(name, a, b), _ = options({}, __doc__); a, b = int(a), int(b); z = np.load(ROOT / f"build/{name}.npz"); model = np.r_[0, groups(z["code"], z["col"])[1]]; L = labels(); p, m = start(name); steps = ("drawn", "work", "done"); where = {L[k]: k for k in ("now", *steps)}; rows = []
+(name, a, b), _ = options({}, __doc__); a, b = int(a), int(b); z = np.load(BUILD / f"{name}.npz"); model = np.r_[0, groups(z["code"], z["col"])[1]]; L = labels(); p, m = start(name); steps = ("drawn", "work", "done"); where = {L[k]: k for k in ("now", *steps)}; rows = []
 def stop(): q = m.regs(); return where.get(int(q[0][2:], 16)), int(q[-1])
 try:
     m.cmd(f"break exec ${L['now']:04x}"); m.cmd(f"ignore 1 {a:x}"); m.go(); [m.cmd(f"break exec ${L[k]:04x}") for k in steps]; now = stop()[1]
