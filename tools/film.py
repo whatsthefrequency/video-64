@@ -14,12 +14,12 @@ import prepare
 from layout import BANDS, BUILD, COLS, EDGES, FPS, HEARD, LEFT, LINES, MOST_SETS, NTSC, PICTURE_BYTES, ROWS, SAMPLES, SET_BYTES, options
 from picture import *
 
-FREE = 13900 if NTSC else 17000                                      # cycles for a picture (2 screens) after the VIC, the sound and the changes on the way down: measured with cost.py
+FREE = 13750 if NTSC else 16850                                      # cycles for a picture (2 screens) after the VIC, the sound and the changes on the way down: measured with cost.py
 PREPARE, FLIP = 64000, 10500                      # to prepare a set, to show it
-MOST = 13700 if NTSC else 16800                                      # for the characters of one picture
+MOST = 13550 if NTSC else 16650                                      # for the characters of one picture
 SHORTEST = 8                                      # pictures in a set: fewer leave too little time to prepare the next one
 # start, seconds, crop, fit: which part of the film (0 seconds = to the end). cuts: first pictures of the shots, if they are found wrongly. hold: pictures to rest at the end
-# fresh: pictures with the same shapes. faces: how much more they count. face, flat, detail, skin: their light, see picture.light. grain: dislike of dots
+# fresh: pictures with the same shapes. faces: how much more they count. face, flat, detail, skin: their light, see picture.light (face: how light at most). grain: dislike of dots in the choice of shapes
 o = dict(start=0., seconds=0., crop="", fit=0, cuts="", hold=50, fresh=21, grain=.02, sharp=1.2, radius=1.8, faces=4., face=.55, flat=.4, detail=1.6, skin=1.)
 SPACE = 1000                                      # KB for the film on the cartridge, with a little lost at the edges of its banks
 
@@ -70,10 +70,9 @@ class Set:
             C, side = shapes_of(some, one, S, G, op, ol, E[:, T(op)].argmin(1), 63); dots = dizzy(C.cpu().numpy(), seed=1 + bd); bits = np.where(side[:, None], dots, 1 - dots)
             self.shapes[bd, 0] = 255; self.shapes[bd, 1:] = np.packbits(bits.astype(np.uint8), 1); self.backs[bd] = back
             cand = [(k, s) for k in range(64) for s in range(63) if side[s] == ol[k]]; pc, pt = np.array(cand).T; fg = np.array([opt[k][1] for k in pc]); code = np.array([opt[k][0] for k in pc]) * 64 + pt + 1
-            F = S[T(op[pc])][torch.arange(len(pc), device=DEV)[:, None], C[T(pt)]].flatten(1); FG = G[T(op[pc])[:, None], C[T(pt)]].sum(1)
-            pure = T(np.stack([STEP[pair(c, c), 0] for c in range(16)])).repeat(1, 64); F = torch.cat([pure, F]); FG = torch.cat([torch.zeros(16, device=DEV), FG]); fg = np.r_[np.arange(16), fg]; code = np.r_[np.zeros(16, int), code]
-            order = np.argsort(fg, kind="stable"); F, FG, fg, code = F[T(order)], FG[T(order)], fg[order], code[order]; at = np.r_[np.searchsorted(fg, range(16)), len(fg)]; FF = (F ** 2).sum(1) + FG; codes = T(code)
-            v = T(x).flatten(2); cum = torch.cat([torch.zeros_like(v[:1]), v.cumsum(0)]); sq = (v ** 2).sum(2); sqc = torch.cat([torch.zeros_like(sq[:1]), sq.cumsum(0)]); wt = T(w.mean(0))
+            fg = np.r_[np.arange(16), fg]; code = np.r_[np.zeros(16, int), code]; order = np.argsort(fg, kind="stable"); fg, code = fg[order], code[order]; at = np.r_[np.searchsorted(fg, range(16)), len(fg)]; codes = T(code)
+            on = T(np.concatenate([np.ones((1, 64), int), bits])[code & 63] > 0)[..., None]; F = seen(torch.where(on, PAINT[T(fg)][:, None], PAINT[T(back[code >> 6])][:, None])); FF = (F ** 2).sum(1)          # the dots as they are, not the colour they stand for
+            v = seen(linear(T(x))); cum = torch.cat([torch.zeros_like(v[:1]), v.cumsum(0)]); sq = (v ** 2).sum(2); sqc = torch.cat([torch.zeros_like(sq[:1]), sq.cumsum(0)]); wt = T(w.mean(0))
             for k0 in range(0, ns, 24):
                 sp = self.span[k0:k0 + 24]; i, j = T([s[0] for s in sp]), T([s[1] + 1 for s in sp]); y = cum[j] - cum[i]; n = (j - i).float()
                 sc = (FF[None] * n[:, None])[:, None] - 2 * (y @ F.T) + (sqc[j] - sqc[i])[..., None]; e, q = zip(*[sc[..., at[c]:at[c + 1]].min(-1) for c in range(16)])
@@ -134,8 +133,8 @@ def preview(name, frames, q):
 
 def encode(v, face, snd, cut, name):
     """v [pictures, 200, 320, 3], face [pictures, 25, 40], snd: 2 x SAMPLES for each, cut: first pictures of the shots and the end"""
-    t0 = time.time(); n = len(v); W = 1 + o["faces"] * ((face[:, :, 2:37] + face[:, :, 3:38]) / 2).reshape(n, -1).astype(np.float32); face = steady(face, cut); cut = split(cut); room = SPACE - ((n + o["hold"]) * PICTURE_BYTES + (len(cut) - 1) * SET_BYTES) / 1024
-    def cells(f): return light(v[f], mask(face[f]), o)[:, LEFT:LEFT + 8 * COLS].reshape(25, 8, COLS, 8, 3).transpose(0, 2, 1, 3, 4).reshape(-1, 64, 3)
+    t0 = time.time(); n = len(v); W = 1 + o["faces"] * ((face[:, :, 2:37] + face[:, :, 3:38]) / 2).reshape(n, -1).astype(np.float32); face = steady(face, cut); tone = lightness(np.array([own(v[f], mask(face[f])) if face[f].max() > .3 else np.nan for f in range(n)]), cut, o["face"]); cut = split(cut); room = SPACE - ((n + o["hold"]) * PICTURE_BYTES + (len(cut) - 1) * SET_BYTES) / 1024
+    def cells(f): return light(v[f], mask(face[f]), o, tone[f])[:, LEFT:LEFT + 8 * COLS].reshape(25, 8, COLS, 8, 3).transpose(0, 2, 1, 3, 4).reshape(-1, 64, 3)
     with ThreadPoolExecutor(8) as ex:
         sets, first = [], []
         for a, b in zip(cut[:-1], cut[1:]): sets.append(Set(np.stack(list(ex.map(cells, range(a, b)))), W[a:b], a, b)); first.append(ex.submit(sets[-1].fit, 0.))

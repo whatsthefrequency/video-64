@@ -12,6 +12,14 @@ No memory expansion. One command turns your own film into a cartridge.
 **Watch it:** `./play.sh` plays `dist/commodore-64-ad.crt` in VICE: Commodore's own half-minute "Are you keeping up?" from 1983, now on the machine it sold.
 On real hardware it needs an EasyFlash-compatible cartridge. So far it has only been tried in VICE.
 
+**While it plays,** as on a video recorder:
+
+| | |
+|---|---|
+| Space, or fire | freeze, and go on |
+| Cursor left, or the stick (port 2), held | rewind |
+| Cursor right, or the stick, held | fast forward |
+
 **NTSC:** put `NTSC=1` in front: `NTSC=1 ./play.sh` plays `dist/commodore-64-ad-ntsc.crt`, and `NTSC=1 ./convert.sh holiday.mp4` makes a cartridge for NTSC machines, in `build/ntsc`.
 It shows 30 pictures a second instead of 25. Each of them has less time to change, but as much changes in a second.
 
@@ -39,7 +47,7 @@ Then:
 | `cuts=98,160,235` | the first picture of each shot, if they are found wrongly |
 
 It also makes `build/holiday_preview.mp4`, which shows on a computer exactly what the C64 will. All in all it takes about four seconds for each second of film on an Apple M-series computer. `./test.sh holiday` then plays the cartridge in VICE and compares
-the C64's memory after every picture, its screen for some of them, and every single sample with what they should be.
+the C64's memory after every picture, its screen for some of them, and every single sample with what they should be. Freeze, rewind and fast forward are tried too.
 
 Close-ups, strong light and calm cameras look best. Small faces and quick, detailed scenes are hard.
 
@@ -52,10 +60,11 @@ Here the pictures come from a film, and the library is replaced all the time.
 |---|---|
 | Screen | extended colour characters, 35 x 25. The screen is cut into 6 bands, each with 64 shapes and 4 backgrounds of its own. Any of the 16 colours on top |
 | Shapes | a new set about every second and at every cut, made for just those pictures. It is prepared in the dark and shown at once |
-| Dots | [dizzy dithering](https://liamappelbe.medium.com/dizzy-dithering-2ae76dbceba1), different for every shape, so there is no pattern to see |
+| Dots | [dizzy dithering](https://liamappelbe.medium.com/dizzy-dithering-2ae76dbceba1), different for every shape, so there is no pattern to see. The encoder compares the dots themselves with the film, a little blurred as the eye sees them |
 | Changes | between the sets only some characters change. For each one the encoder finds the best moments over the whole second, in the time the C64 has |
 | Sound | 4 bits, 7,800 samples a second: one on every second line of the screen. The same clock changes shapes and colours on the way down, so the two never collide |
-| Faces | found first. They get more shapes, lifted shadows and one skin scale, as the C64 has no dark skin colours |
+| Faces | found first. They get more shapes, lifted shadows and one skin scale, as the C64 has no dark skin colours. No face is made lighter than its own lit side |
+| Rewind | every set of shapes begins with a whole picture, so the player can jump from one to the next both ways: about 6 pictures a second, 5 times as fast as the film. The noise is sprites, the torn lines are the screen pushed sideways |
 | Time | the sound takes over a third of the processor. The busiest pictures leave almost nothing over |
 
 `src/main.s` is the player, `tools/film.py` the encoder. Comments in them and in `tools/mkcrt.py` cover the memory map, raster timing and cartridge layout.

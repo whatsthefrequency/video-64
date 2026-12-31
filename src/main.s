@@ -41,6 +41,15 @@ set:    .res 1
 sects:  .res 1
 page:   .res 1                  ; where in the ring the next sound goes
 t:      .res 4
+first:  .res 3                  ; the first picture of the set that is being prepared: low, high, bank
+pend:   .res 1                  ; the number of that set
+cur:    .res 1                  ; and of the one that is shown
+since:  .res 1                  ; pictures since it came
+held:   .res 1                  ; what is pressed: 4 = left, 8 = right, 16 = fire
+frozen: .res 1
+video:  .res 1                  ; 1 = not just playing: see video.s
+rnd:    .res 1
+hush:   .res 1                  ; how much of the ring is silent: 0-2 pairs of pages
 logp:   .res 2
 mask:   .res 1
 nmi:    .res 32                 ; the code from nmi_rom
@@ -320,7 +329,8 @@ start:  sei
         bpl :-
         ldx #0                  ; the parts that run only once
         stx BANK
-:       .repeat 3, i
+.assert FILM - ONCE = $600, error, "the parts that run once, and video.s"
+:       .repeat 6, i
         lda $8000 + ONCE + 256 * i,x
         sta $7200 + 256 * i,x
         .endrepeat
@@ -415,12 +425,22 @@ now:    lda rec + 2
         ldx #0
         ldy t
         jsr next
-        jmp drawn
+        inc since
+        bne drawn
+        dec since
+        bne drawn
 flip:   lda arm                 ; (it has always happened by now, or the preparing was late)
         bne flip
         jsr colours
+        lda pend
+        sta cur
+        lda #0
+        sta since
         jsr begin_set
-drawn:  lda rec + 2
+drawn:  jsr buttons
+        beq play
+        jmp not_playing
+play:   lda rec + 2
         sta BANK
         jsr sound               ; of the next picture
         lda target
@@ -498,7 +518,7 @@ sound:                          ; ---- the bytes after the head -> two pages of 
         lda rec + 1
         adc #0
         sta s + 1
-        lda page
+sound_at: lda page
         .repeat 6, i
         sta .ident(.sprintf("low%d", i)) + 2
         .endrepeat
@@ -558,6 +578,7 @@ begin_set:                      ; ---- the next set, to be prepared in the dark
         sta src
         lda SETS + 128,x
         sta src + 1
+        stx pend
         inx
         stx set
         lda sbank
@@ -576,7 +597,13 @@ begin_set:                      ; ---- the next set, to be prepared in the dark
         dex
         dey
         bpl :-
-        lda #24
+        ldy #26
+:       lda (src),y
+        sta a:first - 24,y
+        dey
+        cpy #23
+        bne :-
+        lda #27
 ahead:  clc
         adc src
         sta src
@@ -667,6 +694,63 @@ to_n:   .res 24, 126
 CHUNKS = 50
 
 .segment "ONCE"
+go:     ; ---- start the sound's clock at an exact place on the screen. First here, as its loops must not cross a page: that takes a cycle more
+        lda #99
+:       cmp $d012
+        bne :-
+        lda #100
+:       cmp $d012
+        bne :-
+        ldy #101                ; somewhere in the first 7 cycles of line 100. Look again a cycle sooner than a line takes: a bit earlier on each line
+        ldx #12
+        nop
+@look:  jsr wait45
+.if NTSC
+        nop                     ; its lines are 2 cycles longer
+.endif
+        nop
+        nop
+        cpy $d012
+        bne @found
+        iny
+        dex
+        bne @look
+@found: jsr wait45
+.if NTSC
+        nop
+.endif
+        pha
+        pla
+        nop
+        nop
+        nop
+        dex
+        bne @found
+        lda #$40                ; RTI
+        sta $dd0c
+        lda #<(PERIOD - 1)
+        sta $dd04
+        lda #>(PERIOD - 1)
+        sta $dd05
+        PHASE
+        lda #START_AT
+        sta ptr
+        lda #$11
+        sta $dd0e
+        lda #$81
+        sta $dd0d
+        lda #$5b
+        sta $d011
+        rts
+wait45: .repeat 3               ; 45 cycles with the call
+        pha
+        pla
+        .endrepeat
+        .repeat 6
+        nop
+        .endrepeat
+        rts
+.assert >go = >*, lderror, "go crosses a page"
 blank:                          ; ---- black screens, and shape 0 solid in all 12 sets of shapes
         ldx #0
         txa
@@ -704,8 +788,22 @@ blank:                          ; ---- black screens, and shape 0 solid in all 1
         lsr
         lsr
         sta high,x
+        lda #$88
+        sta SILENT,x
+        lda pictures,x          ; the sprites, for the other screen too
+        sta pictures + $4000,x
+        lda pictures + $100,x
+        sta pictures + $4100,x
+        lda pictures + $180,x
+        sta pictures + $4180,x
         inx
         bne :-
+        stx frozen
+        stx video
+        stx held
+        stx hush
+        inx
+        stx rnd
         rts
 
 make:   ; ---- the drawing routines: for each screen, section, kind and mask   lda (s),y  iny  sta place,x  ...  x + 5, back
@@ -865,59 +963,6 @@ emit:   ldy #0
         bne :+
         inc d + 1
 :       rts
-go:     ; ---- start the sound's clock at an exact place on the screen
-        lda #99
-:       cmp $d012
-        bne :-
-        lda #100
-:       cmp $d012
-        bne :-
-        ldy #101                ; somewhere in the first 7 cycles of line 100. Look again a cycle sooner than a line takes: a bit earlier on each line
-        ldx #12
-        nop
-@look:  jsr wait45
-.if NTSC
-        nop                     ; its lines are 2 cycles longer
-.endif
-        nop
-        nop
-        cpy $d012
-        bne @found
-        iny
-        dex
-        bne @look
-@found: jsr wait45
-.if NTSC
-        nop
-.endif
-        pha
-        pla
-        nop
-        nop
-        nop
-        dex
-        bne @found
-        lda #$40                ; RTI
-        sta $dd0c
-        lda #<(PERIOD - 1)
-        sta $dd04
-        lda #>(PERIOD - 1)
-        sta $dd05
-        PHASE
-        lda #START_AT
-        sta ptr
-        lda #$11
-        sta $dd0e
-        lda #$81
-        sta $dd0d
-        lda #$5b
-        sta $d011
-        rts
-wait45: .repeat 3               ; 45 cycles with the call
-        pha
-        pla
-        .endrepeat
-        .repeat 6
-        nop
-        .endrepeat
-        rts
+
+.code
+.include "video.s"
