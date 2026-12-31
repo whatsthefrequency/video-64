@@ -8,11 +8,12 @@ SLOTS = [0, 1, 4, 5, 6, 7]                        # where in the VIC's 16 KB the
 # NTSC has 263 lines, an odd number: 131 samples, and 3 lines after the last one. The player takes them 6 at a time, so there is one more that is never heard
 SAMPLES, HEARD, PERIOD, LINES, START_AT, FPS, ABOVE = (132, 131, 130, 263, 62, 1022727 / (65 * 263 * 2), 23) if NTSC else (156, 156, 126, 312, 87, 25, 35)
 FIRST = START_AT - 34                             # the sample two lines before the end of band b is this + 4 x its last row
-HEAD = 4                                          # of a picture's record: next one (bank, low, high), 1 = shows a new set
+HEAD = 7                                          # of a picture's record: next one (bank, low, high), 1 = shows a new set, the one before (bank, low, high)
 PICTURE_BYTES = HEAD + SAMPLES                    # before the characters that change
 SET_BYTES = BANDS * 4 + 3 + BANDS * 63 * 8 + 2 * ROWS * COLS
+ONCE_PAGES, VIDEO_PAGES = 6, 3                     # of 256 bytes: copied to $7200 and $7a00
 MOST_SETS = 63                                    # in the player's table
-ONCE, FILM, TABLE = 0x0E00, 0x1400, 0x1F00        # bank 0: the program, its part that runs only once, room for film, the tables
+ONCE, VIDEO, FILM, TABLE = 0x0E00, 0x1400, 0x1700, 0x1F00        # bank 0: the program, its part that runs only once and the sprites, what rewinds, room for film, the tables
 LOG, LOG_END = 0x6200, 0x6800                     # time left after each picture, in the C64's memory: between the shapes of two bands
 SECONDS = 50                                      # the longest film: then its pictures get about as many bytes as they need at least
 
@@ -32,6 +33,6 @@ def options(defaults, doc):
 
 if __name__ == "__main__":
     print(f"NTSC = {int(NTSC)}")
-    for k in ("SAMPLES", "HEARD", "PERIOD", "START_AT", "FIRST", "HEAD", "PICTURE_BYTES", "ONCE", "FILM", "TABLE", "LOG", "LOG_END"): print(f"{k} = {globals()[k]}")
+    for k in ("SAMPLES", "HEARD", "PERIOD", "START_AT", "FIRST", "HEAD", "PICTURE_BYTES", "ONCE", "ONCE_PAGES", "VIDEO", "VIDEO_PAGES", "TABLE", "LOG", "LOG_END"): print(f"{k} = {globals()[k]}")
     for n, r in enumerate(EDGES): print(f"EDGE_{n} = {r}")
     for n, s in enumerate(SLOTS): print(f"SLOT_{n} = {s}")

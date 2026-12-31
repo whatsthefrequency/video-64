@@ -54,7 +54,9 @@ def lightness(found, cut, most):
     out = np.full(len(found), float(most))
     for a, b in zip(cut[:-1], cut[1:]):
         x = found[a:b]; there = np.isfinite(x)
-        if there.any(): even = lambda q: gaussian_filter1d(q, 12, mode="nearest", truncate=50); out[a:b] = np.minimum(most, even(np.where(there, x, 0.)) / np.maximum(even(there.astype(float)), 1e-30))
+        if there.any():
+            even = lambda q: gaussian_filter1d(q, 12, mode="nearest", truncate=50); near = even(there.astype(float)); at = np.flatnonzero(there)
+            out[a:b] = np.minimum(most, np.where(near > 1e-9, even(np.where(there, x, 0.)) / np.maximum(near, 1e-9), np.interp(np.arange(b - a), at, x[at])))          # far from all of them: the nearest one
     return out
 
 

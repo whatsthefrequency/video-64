@@ -1,13 +1,13 @@
 """Puts the film on the cartridge.   mkcrt.py name   build/<name>.npz + sound + programs -> build/<name>.crt
 
 EasyFlash: 64 banks of 16 KB, seen at $8000. Bank 0: 4 KB of program, the tables at $9f00, and the start-up code in its second half.
-A set: 24 backgrounds, low, high, bank of its first picture (to go back and forward), 6 x 63 shapes, 875 codes, 875 colours. A picture: bank, low, high of the next one, 1 = shows a new set, the sound for two
+A set: 24 backgrounds, low, high, bank of its first picture (to go back and forward), 6 x 63 shapes, 875 codes, 875 colours. A picture: bank, low, high of the next one, 1 = shows a new set, bank, low, high of the one before, the sound for two
 frames (the first one in the low halves), and the characters that change: see draw_rom in src/main.s.
 Nothing goes over the edge of a bank. "decode" reads it all back and "main" checks that against the encoder.
 """
 import struct, sys
 import numpy as np
-from layout import BUILD, COLS, FILM, HEAD, MOST_SETS, ONCE, PICTURE_BYTES, ROWS, SAMPLES, SET_BYTES, TABLE
+from layout import BUILD, COLS, FILM, HEAD, MOST_SETS, ONCE, PICTURE_BYTES, ROWS, SAMPLES, SET_BYTES, TABLE, VIDEO
 ROOM = {0: (FILM, TABLE), **{b: (0, 0x4000) for b in range(1, 64)}}
 
 
@@ -53,7 +53,7 @@ def link(name):
     rom = np.full((64, 0x4000), 255, np.uint8); items = []; assert (shapes[:, :, 0] == 255).all()
     for s, f in enumerate(starts): items.append(("set", s, backs[s].tobytes() + bytes(3) + shapes[s][:, 1:].tobytes() + code[f].tobytes() + col[f].tobytes()))
     for f in range(n):
-        low, high = snd.reshape(n, 2, SAMPLES)[f]; b = bytes([0, 0, 0, int(f in starts)]) + (low | high << 4).tobytes()
+        low, high = snd.reshape(n, 2, SAMPLES)[f]; b = bytes([0, 0, 0, int(f in starts), 0, 0, 0]) + (low | high << 4).tobytes()
         if f not in starts: b += changes(code[f - 1], col[f - 1], code[f], col[f])
         items.append(("picture", f, b))
     free = {b: list(r) for b, r in ROOM.items()}; place = {}
@@ -61,13 +61,13 @@ def link(name):
         fit = [(r[1] - r[0], q) for q, r in free.items() if r[1] - r[0] >= len(b)]
         if not fit: raise SystemExit(f"the cartridge is full, {sum(len(i[2]) for i in items) / 1024:.0f} KB: take a shorter part with seconds=")
         q = min(fit)[1]; place[kind, k] = q, free[q][0]; rom[q, free[q][0]:free[q][0] + len(b)] = np.frombuffer(b, np.uint8); free[q][0] += len(b)
-    for f in range(n): q, a = place["picture", f]; p, c = place["picture", (f + 1) % n]; rom[q, a:a + 3] = p, c & 255, 0x80 + (c >> 8)
+    for f in range(n): q, a = place["picture", f]; p, c = place["picture", (f + 1) % n]; rom[q, a:a + 3] = p, c & 255, 0x80 + (c >> 8); p, c = place["picture", (f - 1) % n]; rom[q, a + 4:a + 7] = p, c & 255, 0x80 + (c >> 8)
     for s, f in enumerate(starts): (q, a), (p, c) = place["set", s], place["picture", int(f)]; rom[q, a + 24:a + 27] = c & 255, 0x80 + (c >> 8), p          # as "rec" in src/main.s
     t = rom[0, TABLE:]; assert len(starts) <= MOST_SETS
     for s in range(len(starts)): q, a = place["set", s]; t[s], t[64 + s], t[128 + s] = q, a & 255, 0x80 + (a >> 8)
     q, a = place["picture", 0]; t[192:195] = q, a & 255, 0x80 + (a >> 8)
-    main, once, boot = (np.fromfile(BUILD / f"{k}.bin", np.uint8) for k in ("main", "once", "boot")); assert len(main) <= ONCE and len(once) <= FILM - ONCE and len(boot) == 0x2000
-    rom[0, :len(main)] = main; rom[0, ONCE:ONCE + len(once)] = once; rom[0, 0x2000:] = boot
+    main, once, video, boot = (np.fromfile(BUILD / f"{k}.bin", np.uint8) for k in ("main", "once", "video", "boot")); assert len(main) <= ONCE and len(once) <= VIDEO - ONCE and len(video) <= FILM - VIDEO and len(boot) == 0x2000
+    rom[0, :len(main)] = main; rom[0, ONCE:ONCE + len(once)] = once; rom[0, VIDEO:VIDEO + len(video)] = video; rom[0, 0x2000:] = boot
     out = b"C64 CARTRIDGE   " + struct.pack(">IHHBB6x", 0x40, 0x100, 32, 1, 0) + b"BX3D FILM".ljust(32, b"\0")
     for b in range(64):
         for half in (0, 1):

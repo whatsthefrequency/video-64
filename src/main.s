@@ -48,7 +48,14 @@ since:  .res 1                  ; pictures since it came
 held:   .res 1                  ; what is pressed: 4 = left, 8 = right, 16 = fire
 frozen: .res 1
 video:  .res 1                  ; 1 = not just playing: see video.s
-rnd:    .res 1
+aud:    .res 3                  ; the picture whose sound is played, fast: low, high, bank
+back:   .res 1                  ; 1 = backwards
+step:   .res 1
+idx:    .res 1
+base:   .res 1
+pg:     .res 1
+count:  .res 1
+undone: .res 1                  ; the next set has not been begun
 hush:   .res 1                  ; how much of the ring is silent: 0-2 pairs of pages
 logp:   .res 2
 mask:   .res 1
@@ -329,13 +336,18 @@ start:  sei
         bpl :-
         ldx #0                  ; the parts that run only once
         stx BANK
-.assert FILM - ONCE = $600, error, "the parts that run once, and video.s"
-:       .repeat 6, i
+:       .repeat ONCE_PAGES, i
         lda $8000 + ONCE + 256 * i,x
         sta $7200 + 256 * i,x
         .endrepeat
+        .repeat VIDEO_PAGES, i  ; and what rewinds. It stays there
+        lda $8000 + VIDEO + 256 * i,x
+        sta video_code + 256 * i,x
+        .endrepeat
         inx
-        bne :-
+        beq :+
+        jmp :-
+:
         jsr blank
         jsr make
         lda #<nmi
@@ -436,6 +448,10 @@ flip:   lda arm                 ; (it has always happened by now, or the prepari
         sta cur
         lda #0
         sta since
+        lda held                ; on the way back or forward the next set is another one
+        and #12
+        sta undone
+        bne drawn
         jsr begin_set
 drawn:  jsr buttons
         beq play
@@ -794,8 +810,8 @@ blank:                          ; ---- black screens, and shape 0 solid in all 1
         sta pictures + $4000,x
         lda pictures + $100,x
         sta pictures + $4100,x
-        lda pictures + $180,x
-        sta pictures + $4180,x
+        lda pictures + $200,x
+        sta pictures + $4200,x
         inx
         bne :-
         stx frozen
@@ -803,7 +819,6 @@ blank:                          ; ---- black screens, and shape 0 solid in all 1
         stx held
         stx hush
         inx
-        stx rnd
         rts
 
 make:   ; ---- the drawing routines: for each screen, section, kind and mask   lda (s),y  iny  sta place,x  ...  x + 5, back

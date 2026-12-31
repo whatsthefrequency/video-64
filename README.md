@@ -64,7 +64,7 @@ Here the pictures come from a film, and the library is replaced all the time.
 | Changes | between the sets only some characters change. For each one the encoder finds the best moments over the whole second, in the time the C64 has |
 | Sound | 4 bits, 7,800 samples a second: one on every second line of the screen. The same clock changes shapes and colours on the way down, so the two never collide |
 | Faces | found first. They get more shapes, lifted shadows and one skin scale, as the C64 has no dark skin colours. No face is made lighter than its own lit side |
-| Rewind | every set of shapes begins with a whole picture, so the player can jump from one to the next both ways: about 6 pictures a second, 5 times as fast as the film. The noise is sprites, the torn lines are the screen pushed sideways |
+| Rewind | every set of shapes begins with a whole picture, so the player can jump from one to the next both ways: about 4 pictures a second, 4 times as fast as the film. The sound is every 4th sample, and backwards on the way back. It runs on without a break, and the picture follows it |
 | Time | the sound takes over a third of the processor. The busiest pictures leave almost nothing over |
 
 `src/main.s` is the player, `tools/film.py` the encoder. Comments in them and in `tools/mkcrt.py` cover the memory map, raster timing and cartridge layout.
