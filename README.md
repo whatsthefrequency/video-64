@@ -20,6 +20,8 @@ On real hardware it needs an EasyFlash-compatible cartridge. So far it has only 
 | Cursor left, or the stick (port 2), held | rewind |
 | Cursor right, or the stick, held | fast forward |
 
+![The film is rewound, stopped and wound forward again](docs/rewind.gif)
+
 **NTSC:** put `NTSC=1` in front: `NTSC=1 ./play.sh` plays `dist/commodore-64-ad-ntsc.crt`, and `NTSC=1 ./convert.sh holiday.mp4` makes a cartridge for NTSC machines, in `build/ntsc`.
 It shows 30 pictures a second instead of 25. Each of them has less time to change, but as much changes in a second.
 
@@ -63,7 +65,7 @@ Here the pictures come from a film, and the library is replaced all the time.
 | Dots | [dizzy dithering](https://liamappelbe.medium.com/dizzy-dithering-2ae76dbceba1), different for every shape, so there is no pattern to see. The encoder compares the dots themselves with the film, a little blurred as the eye sees them |
 | Changes | between the sets only some characters change. For each one the encoder finds the best moments over the whole second, in the time the C64 has |
 | Sound | 4 bits, 7,800 samples a second: one on every second line of the screen. The same clock changes shapes and colours on the way down, so the two never collide |
-| Faces | found first. They get more shapes, lifted shadows and one skin scale, as the C64 has no dark skin colours. No face is made lighter than its own lit side |
+| Faces | found first. They get more shapes, lifted shadows and one scale of colours, as the C64 has few that suit a face. No face is made lighter than its own lit side |
 | Rewind | every set of shapes begins with a whole picture, so the player can jump from one to the next both ways: about 4 pictures a second, 4 times as fast as the film. The sound is every 4th sample, and backwards on the way back. It runs on without a break, and the picture follows it |
 | Time | the sound takes over a third of the processor. The busiest pictures leave almost nothing over |
 

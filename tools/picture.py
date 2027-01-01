@@ -28,7 +28,7 @@ def skin(lab, m):
 
 
 def light(rgb, m, o, face):
-    """The picture in OkLab, sharpened in light only. In faces (m, 0-1) shadows are lifted, towards the lightness "face", and eyes and mouths made stronger: the C64 has no dark skin colours"""
+    """The picture in OkLab, sharpened in light only. In faces (m, 0-1) shadows are lifted, towards the lightness "face", and eyes and mouths made stronger: the C64 has few colours that suit a face"""
     lab = linear_to_oklab(grade(rgb)); L = lab[..., 0]
     if m.max() > .01:
         base = gaussian_filter(L, 9); new = np.clip(face + o["flat"] * (base - face) + o["detail"] * (L - base), 0, 1); new = L + m * (new - L); lab[..., 1:] *= np.clip((new + .05) / (L + .05), .5, 1.6)[..., None]; lab[..., 0] = new
